@@ -1,6 +1,7 @@
 import json
 import os
 
+
 class FormatterService:
     @staticmethod
     def process_and_save(raw_output: str, format_type: str) -> str:

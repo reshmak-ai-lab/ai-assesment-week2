@@ -1,8 +1,8 @@
 import streamlit as st
 
-from utils.openai_client import ask_llm
-from prompt_builder import zero_shot_to_few_shot, rewrite_prompt
 from config import Settings
+from prompt_builder import rewrite_prompt, zero_shot_to_few_shot
+from utils.openai_client import ask_llm
 
 
 # ============================================================

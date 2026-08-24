@@ -1,4 +1,4 @@
-from pathlib import Path
+#from pathlib import Path
 #from prompts.output_formats import FORMAT_INSTRUCTIONS
 
 #Convert the prompt from zero-shot to few-shot by providing one example of the expected code style.
@@ -22,7 +22,7 @@ def zero_shot_to_few_shot(task_instruction, examples, user_input):
         prompt += f"Input: {inp}\n"
         prompt += f"Output: {out}\n\n"
 
-    prompt += f"Now complete the following:\n"
+    prompt += "Now complete the following:\n"
     prompt += f"Input: {user_input}\n"
     prompt += "Output:"
 
