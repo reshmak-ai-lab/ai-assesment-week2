@@ -1,472 +1,504 @@
+import streamlit as st
+
 from utils.openai_client import ask_llm
 from prompt_builder import zero_shot_to_few_shot, rewrite_prompt
 from config import Settings
 
 
+# ============================================================
+# PAGE CONFIGURATION
+# ============================================================
+
+st.set_page_config(
+    page_title="Prompt Engineering Assistant",
+    page_icon="🤖",
+    layout="wide"
+)
+
+
 MARKDOWN_FORMAT = """
 Return the response in valid Markdown.
 """
 
-MENU = """
-==============================
 
-      Prompt Engineering
+# ============================================================
+# HELPER
+# ============================================================
 
-==============================
+def safe_ask_llm(prompt, temperature=0.2):
+    """
+    Call the LLM and display errors cleanly in Streamlit.
+    """
+    try:
+        return ask_llm(
+            prompt,
+            system_prompt=Settings.SYSTEM_GUARDRAILS,
+            temperature=temperature
+        )
+    except Exception as exc:
+        st.error(f"LLM request failed: {exc}")
+        return None
 
-1. Zero-shot --> Few-shot Prompt
 
-2. Prompt Structure
-   (Role, Task, Context, Constraints, Output Format)
+# ============================================================
+# PAGE HEADER
+# ============================================================
 
-3. Compare Temperature
-   (0.2 vs 0.8)
+st.title("🤖 Prompt Engineering Assistant")
 
-4. Show Prompt Improvements
-
-0. Exit
-
+st.markdown(
+    """
+Use the tabs below to experiment with different prompt-engineering
+techniques and compare LLM responses.
 """
+)
 
 
-def few_shot_flow():
-    instruction = "Translate English sentences into French."
+# ============================================================
+# TABS
+# ============================================================
 
-    examples = [
-        ("Hello", "Bonjour"),
-        ("How are you?", "Comment allez-vous ?"),
-        ("Thank you", "Merci")
+tab1, tab2, tab3, tab4, tab5 = st.tabs(
+    [
+        "1️⃣ Zero-shot → Few-shot",
+        "2️⃣ Prompt Structure",
+        "3️⃣ Temperature Comparison",
+        "4️⃣ Prompt Improvements",
+        "5️⃣ Final Prompt + Application",
     ]
+)
 
-    query = input("\nEnter sentence to translate:\n")
 
-    few_shot_prompt = zero_shot_to_few_shot(
-        instruction,
-        examples,
-        query
+# ============================================================
+# TAB 1 — ZERO-SHOT → FEW-SHOT
+# ============================================================
+
+with tab1:
+
+    st.header("Zero-shot → Few-shot Prompt")
+
+    st.write(
+        "Convert a simple instruction into a few-shot prompt "
+        "using examples."
     )
 
-    print("\nConstructed Prompt")
-    print("-------------------------------------")
-    print(few_shot_prompt)
-
-    print("-------------------------------------")
-    print("Generating...\n")
-
-    guardrails = Settings.SYSTEM_GUARDRAILS
-
-    print("Using Guardrails:")
-    print(guardrails)
-
-    response = ask_llm(
-        few_shot_prompt,
-        system_prompt=guardrails
+    instruction = st.text_input(
+        "Instruction",
+        value="Translate English sentences into French.",
+        key="few_instruction"
     )
 
-    return response
+    st.subheader("Examples")
 
+    col1, col2 = st.columns(2)
 
-def structured_prompt_flow():
-    role = input("Enter Role:\n")
-
-    task = input("\nEnter Task:\n")
-
-    context = input("\nEnter Context:\n")
-
-    constraints = input("\nEnter Constraints:\n")
-
-    output_format = input("\nEnter Output Format:\n")
-
-    final_prompt = rewrite_prompt(
-        role,
-        task,
-        context,
-        constraints,
-        output_format
-    )
-
-    final_prompt += "\n\n" + MARKDOWN_FORMAT
-
-    print("\nRewritten Prompt")
-    print("==============================")
-    print("\nTarget Presentation Layout Style: Markup")
-    print(final_prompt)
-
-    print("-------------------------------------")
-    print("Generating...\n")
-
-    guardrails = Settings.SYSTEM_GUARDRAILS
-
-    print("Using Guardrails:")
-    print(guardrails)
-
-    response = ask_llm(
-        final_prompt,
-        system_prompt=guardrails
-    )
-
-    return response
-
-def compare_temperatures(final_prompt, guardrails):
-    print("\n" + "=" * 60)
-    print("TEMPERATURE COMPARISON")
-    print("=" * 60)
-
-    print("\nGenerating with Temperature = 0.2...")
-    response_low = ask_llm(
-        final_prompt,
-        system_prompt=guardrails,
-        temperature=0.2
-    )
-
-    print("\nGenerating with Temperature = 0.8...")
-    response_high = ask_llm(
-        final_prompt,
-        system_prompt=guardrails,
-        temperature=0.8
-    )
-
-    print("\n" + "=" * 60)
-    print("OUTPUT - TEMPERATURE 0.2")
-    print("=" * 60)
-    print(response_low)
-
-    print("\n" + "=" * 60)
-    print("OUTPUT - TEMPERATURE 0.8")
-    print("=" * 60)
-    print(response_high)
-
-    print("\n" + "=" * 60)
-    print("OBSERVATION")
-    print("=" * 60)
-
-    print("""
-Temperature 0.2:
-- More deterministic
-- More consistent between runs
-- Usually follows the requested structure more closely
-- Better suited for production code and structured outputs
-- Less creative
-
-Temperature 0.8:
-- More variation in the response
-- More creative implementation choices
-- May provide alternative approaches
-- Can introduce unnecessary complexity
-- Less predictable and potentially less consistent
-""")
-
-    return response_low, response_high
-
-
-def show_prompt_improvements():
-
-    print("\n" + "=" * 70)
-    print("THREE PROMPT IMPROVEMENTS")
-    print("=" * 70)
-
-    improvements = """
-
-1. ROLE DEFINITION
-------------------
-Before:
-"Write Python code for the application."
-
-After:
-"You are a senior Python developer experienced in building
-production-ready AI applications."
-
-Improvement:
-Defining a clear role gives the model a specific perspective and
-encourages it to produce more professional and maintainable code.
-
-
-2. EXPLICIT TASK + REQUIREMENTS
--------------------------------
-Before:
-"Create the application."
-
-After:
-"Build the application using Python. Separate the logic into
-functions, handle invalid user input, use configuration values
-from Settings, and provide clear error handling."
-
-Improvement:
-Explicit requirements reduce ambiguity and make the generated code
-more complete, predictable, and reliable.
-
-
-3. OUTPUT FORMAT + CONSTRAINTS
-------------------------------
-Before:
-"Return the code."
-
-After:
-"Return valid Python code in Markdown. Include imports, functions,
-error handling, and a main execution flow. Do not include
-unnecessary explanations inside the code."
-
-Improvement:
-Specifying the output format reduces incomplete or incorrectly
-formatted responses and makes the generated code easier to test
-and use directly.
-"""
-
-    print(improvements)
-
-
-while True:
-
-    print(MENU)
-
-    choice = input("Choose Prompt Type: ").strip()
-
-    if choice == "0":
-        print("Exiting...")
-        break
-
-    elif choice == "1":
-        response = few_shot_flow()
-
-    elif choice == "2":
-        response = structured_prompt_flow()
-
-    elif choice == "3":
-
-        final_prompt = input(
-            "\nEnter prompt for temperature comparison:\n"
+    with col1:
+        example_input_1 = st.text_input(
+            "Example 1 Input",
+            value="Hello",
+            key="example_input_1"
         )
 
-        guardrails = Settings.SYSTEM_GUARDRAILS
+        example_input_2 = st.text_input(
+            "Example 2 Input",
+            value="How are you?",
+            key="example_input_2"
+        )
 
-        compare_temperatures(
-            final_prompt,from utils.openai_client import ask_llm
-from prompt_builder import zero_shot_to_few_shot, rewrite_prompt
-from config import Settings
+        example_input_3 = st.text_input(
+            "Example 3 Input",
+            value="Thank you",
+            key="example_input_3"
+        )
 
+    with col2:
+        example_output_1 = st.text_input(
+            "Example 1 Output",
+            value="Bonjour",
+            key="example_output_1"
+        )
 
-MARKDOWN_FORMAT = """
-Return the response in valid Markdown.
-"""
+        example_output_2 = st.text_input(
+            "Example 2 Output",
+            value="Comment allez-vous ?",
+            key="example_output_2"
+        )
 
+        example_output_3 = st.text_input(
+            "Example 3 Output",
+            value="Merci",
+            key="example_output_3"
+        )
 
-MENU = """
-==============================
-
-      Prompt Engineering
-
-==============================
-
-1. Zero-shot --> Few-shot Prompt
-
-2. Prompt Structure
-   (Role, Task, Context, Constraints, Output Format)
-
-3. Compare Temperature
-   (0.2 vs 0.8)
-
-4. Show Prompt Improvements
-
-5. Demonstrate Final Prompt + Application
-
-0. Exit
-
-"""
-
-
-def few_shot_flow():
-
-    instruction = "Translate English sentences into French."
-
-    examples = [
-        ("Hello", "Bonjour"),
-        ("How are you?", "Comment allez-vous ?"),
-        ("Thank you", "Merci")
-    ]
-
-    query = input("\nEnter sentence to translate:\n")
-
-    prompt = zero_shot_to_few_shot(
-        instruction,
-        examples,
-        query
+    query = st.text_input(
+        "Enter sentence to translate",
+        key="few_query"
     )
 
-    print("\nConstructed Prompt")
-    print("-------------------------------------")
-    print(prompt)
+    if st.button(
+        "🚀 Generate Few-shot Prompt",
+        key="generate_few_shot"
+    ):
 
-    print("\nGenerating...\n")
+        if not query.strip():
+            st.warning("Please enter a sentence.")
+        else:
 
-    response = ask_llm(
-        prompt,
-        system_prompt=Settings.SYSTEM_GUARDRAILS,
-        temperature=0.2
+            examples = [
+                (example_input_1, example_output_1),
+                (example_input_2, example_output_2),
+                (example_input_3, example_output_3),
+            ]
+
+            prompt = zero_shot_to_few_shot(
+                instruction,
+                examples,
+                query
+            )
+
+            st.subheader("Constructed Prompt")
+
+            st.code(
+                prompt,
+                language="text"
+            )
+
+            st.subheader("Model Response")
+
+            with st.spinner("Generating response..."):
+
+                response = safe_ask_llm(
+                    prompt,
+                    temperature=0.2
+                )
+
+            if response:
+                st.markdown(response)
+
+
+# ============================================================
+# TAB 2 — STRUCTURED PROMPT
+# ============================================================
+
+with tab2:
+
+    st.header("Structured Prompt")
+
+    st.write(
+        "Build a structured prompt using Role, Task, Context, "
+        "Constraints, and Output Format."
     )
 
-    return response
-
-
-def structured_prompt_flow():
-
-    role = input("Enter Role:\n")
-    task = input("\nEnter Task:\n")
-    context = input("\nEnter Context:\n")
-    constraints = input("\nEnter Constraints:\n")
-    output_format = input("\nEnter Output Format:\n")
-
-    final_prompt = rewrite_prompt(
-        role,
-        task,
-        context,
-        constraints,
-        output_format
+    role = st.text_area(
+        "Role",
+        placeholder="Example: You are a senior Python developer.",
+        key="structured_role"
     )
 
-    final_prompt += "\n\n" + MARKDOWN_FORMAT
-
-    print("\nRewritten Prompt")
-    print("-------------------------------------")
-    print(final_prompt)
-
-    print("\nGenerating...\n")
-
-    response = ask_llm(
-        final_prompt,
-        system_prompt=Settings.SYSTEM_GUARDRAILS,
-        temperature=0.2
+    task = st.text_area(
+        "Task",
+        placeholder="Describe what the model should do.",
+        key="structured_task"
     )
 
-    return final_prompt, response
-
-
-def compare_temperatures():
-
-    prompt = input(
-        "\nEnter the prompt to compare:\n"
+    context = st.text_area(
+        "Context",
+        placeholder="Provide relevant background information.",
+        key="structured_context"
     )
 
-    guardrails = Settings.SYSTEM_GUARDRAILS
-
-    response_02 = ask_llm(
-        prompt,
-        system_prompt=guardrails,
-        temperature=0.2
+    constraints = st.text_area(
+        "Constraints",
+        placeholder="List requirements and restrictions.",
+        key="structured_constraints"
     )
 
-    response_08 = ask_llm(
-        prompt,
-        system_prompt=guardrails,
-        temperature=0.8
+    output_format = st.text_area(
+        "Output Format",
+        placeholder="Describe the desired response format.",
+        key="structured_output"
     )
 
-    print("\n" + "=" * 60)
-    print("TEMPERATURE = 0.2")
-    print("=" * 60)
-    print(response_02)
+    if st.button(
+        "🚀 Generate Structured Prompt",
+        key="generate_structured"
+    ):
 
-    print("\n" + "=" * 60)
-    print("TEMPERATURE = 0.8")
-    print("=" * 60)
-    print(response_08)
+        if not role or not task:
 
-    print("\n" + "=" * 60)
-    print("QUALITY / CREATIVITY OBSERVATION")
-    print("=" * 60)
+            st.warning(
+                "Please provide at least a Role and Task."
+            )
 
-    print("""
-Temperature 0.2:
-- More deterministic
-- More consistent
-- Better for production code
-- Better adherence to constraints
-- Lower creativity
+        else:
 
-Temperature 0.8:
-- More creative
-- More variation
-- More alternative solutions
-- Higher chance of unnecessary complexity
-- Less predictable
+            final_prompt = rewrite_prompt(
+                role,
+                task,
+                context,
+                constraints,
+                output_format
+            )
 
-For reliable application/code generation, Temperature 0.2
-is generally preferable.
-""")
+            final_prompt += "\n\n" + MARKDOWN_FORMAT
 
+            st.subheader("Rewritten Prompt")
 
-def show_prompt_improvements():
+            st.code(
+                final_prompt,
+                language="text"
+            )
 
-    print("""
-============================================================
-THREE PROMPT IMPROVEMENTS
-============================================================
+            st.subheader("Model Response")
 
-1. ROLE DEFINITION
+            with st.spinner("Generating response..."):
 
-Before:
-"Write Python code."
+                response = safe_ask_llm(
+                    final_prompt,
+                    temperature=0.2
+                )
 
-After:
-"You are a senior Python developer experienced in
-production-ready AI applications."
-
-Result:
-The model produces more professional and maintainable code.
+            if response:
+                st.markdown(response)
 
 
-2. EXPLICIT REQUIREMENTS
+# ============================================================
+# TAB 3 — TEMPERATURE COMPARISON
+# ============================================================
 
-Before:
-"Create the application."
+with tab3:
 
-After:
-"Build the application using Python. Separate logic into
-functions, validate user input, use configuration values,
-and include error handling."
+    st.header("Compare Temperature")
 
-Result:
-The generated code becomes more complete and reliable.
+    st.write(
+        "Compare the same prompt using temperature 0.2 and 0.8."
+    )
+
+    temperature_prompt = st.text_area(
+        "Enter the prompt to compare",
+        height=150,
+        key="temperature_prompt"
+    )
+
+    if st.button(
+        "🔥 Compare Temperatures",
+        key="compare_temperature"
+    ):
+
+        if not temperature_prompt.strip():
+
+            st.warning("Please enter a prompt.")
+
+        else:
+
+            guardrails = Settings.SYSTEM_GUARDRAILS
+
+            with st.spinner("Generating both responses..."):
+
+                response_02 = safe_ask_llm(
+                    temperature_prompt,
+                    temperature=0.2
+                )
+
+                response_08 = safe_ask_llm(
+                    temperature_prompt,
+                    temperature=0.8
+                )
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+
+                st.subheader("Temperature = 0.2")
+
+                if response_02:
+                    st.markdown(response_02)
+
+            with col2:
+
+                st.subheader("Temperature = 0.8")
+
+                if response_08:
+                    st.markdown(response_08)
+
+            st.divider()
+
+            st.subheader("Quality / Creativity Observation")
+
+            st.markdown(
+                """
+                **Temperature 0.2**
+
+                - More deterministic
+                - More consistent
+                - Better for production code
+                - Better adherence to constraints
+                - Lower creativity
+
+                **Temperature 0.8**
+
+                - More creative
+                - More variation
+                - More alternative solutions
+                - Higher chance of unnecessary complexity
+                - Less predictable
+
+                **General guidance:** For reliable application/code
+                generation, a lower temperature such as 0.2 is
+                generally preferable.
+                """
+            )
 
 
-3. OUTPUT FORMAT AND CONSTRAINTS
+# ============================================================
+# TAB 4 — PROMPT IMPROVEMENTS
+# ============================================================
 
-Before:
-"Return the code."
+with tab4:
 
-After:
-"Return valid Python code in Markdown. Include imports,
-functions, error handling, and a main execution loop."
+    st.header("Three Prompt Improvements")
 
-Result:
-The output becomes more structured, easier to read,
-and easier to test.
-""")
+    st.subheader("1. Role Definition")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        st.markdown("**Before**")
+
+        st.code(
+            "Write Python code.",
+            language="text"
+        )
+
+    with col2:
+
+        st.markdown("**After**")
+
+        st.code(
+            """
+You are a senior Python developer experienced
+in production-ready AI applications.
+""",
+            language="text"
+        )
+
+    st.info(
+        "Result: The model produces more professional "
+        "and maintainable code."
+    )
+
+    st.divider()
+
+    st.subheader("2. Explicit Requirements")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        st.markdown("**Before**")
+
+        st.code(
+            "Create the application.",
+            language="text"
+        )
+
+    with col2:
+
+        st.markdown("**After**")
+
+        st.code(
+            """
+Build the application using Python.
+Separate logic into functions, validate user input,
+use configuration values, and include error handling.
+""",
+            language="text"
+        )
+
+    st.info(
+        "Result: The generated code becomes more complete "
+        "and reliable."
+    )
+
+    st.divider()
+
+    st.subheader("3. Output Format and Constraints")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        st.markdown("**Before**")
+
+        st.code(
+            "Return the code.",
+            language="text"
+        )
+
+    with col2:
+
+        st.markdown("**After**")
+
+        st.code(
+            """
+Return valid Python code in Markdown.
+Include imports, functions, error handling,
+and a main execution loop.
+""",
+            language="text"
+        )
+
+    st.info(
+        "Result: The output becomes more structured, "
+        "easier to read, and easier to test."
+    )
 
 
-def demonstrate_final_prompt():
+# ============================================================
+# TAB 5 — FINAL PROMPT + APPLICATION
+# ============================================================
 
-    role = """
+with tab5:
+
+    st.header("Demonstrate Final Prompt + Application")
+
+    role = st.text_area(
+        "Role",
+        value="""
 You are a senior Python developer specializing in reliable
 AI-powered applications.
-"""
+""",
+        key="final_role"
+    )
 
-    task = """
+    task = st.text_area(
+        "Task",
+        value="""
 Build a Python prompt-engineering application that allows
 users to generate few-shot prompts and structured prompts.
 The application must send the generated prompt to an LLM
 and display the response.
-"""
+""",
+        key="final_task"
+    )
 
-    context = """
+    context = st.text_area(
+        "Context",
+        value="""
 The project contains:
 - ask_llm()
 - Settings
 - prompt_builder
 - zero_shot_to_few_shot()
 - rewrite_prompt()
-"""
+""",
+        key="final_context"
+    )
 
-    constraints = """
+    constraints = st.text_area(
+        "Constraints",
+        value="""
 - Use Python.
 - Use reusable functions.
 - Validate menu input.
@@ -474,88 +506,49 @@ The project contains:
 - Use Settings.SYSTEM_GUARDRAILS.
 - Support configurable temperature.
 - Keep the code readable and maintainable.
-"""
+""",
+        key="final_constraints"
+    )
 
-    output_format = """
+    output_format = st.text_area(
+        "Output Format",
+        value="""
 Return complete Python code in valid Markdown.
 Include imports, functions, and the main execution loop.
-"""
-
-    final_prompt = rewrite_prompt(
-        role,
-        task,
-        context,
-        constraints,
-        output_format
+""",
+        key="final_output"
     )
 
-    final_prompt += "\n\n" + MARKDOWN_FORMAT
+    if st.button(
+        "🚀 Generate Final Prompt + Application",
+        key="generate_final"
+    ):
 
-    print("\n" + "=" * 70)
-    print("FINAL PROMPT")
-    print("=" * 70)
-    print(final_prompt)
-
-    print("\n" + "=" * 70)
-    print("GENERATED APPLICATION")
-    print("=" * 70)
-
-    response = ask_llm(
-        final_prompt,
-        system_prompt=Settings.SYSTEM_GUARDRAILS,
-        temperature=0.2
-    )
-
-    print(response)
-
-
-while True:
-
-    print(MENU)
-
-    choice = input("Choose Prompt Type: ").strip()
-
-    if choice == "0":
-        print("Exiting...")
-        break
-
-    elif choice == "1":
-        response = few_shot_flow()
-
-        print("\nModel Response")
-        print("==============================")
-        print(response)
-
-    elif choice == "2":
-        final_prompt, response = structured_prompt_flow()
-
-        print("\nModel Response")
-        print("==============================")
-        print(response)
-
-    elif choice == "3":
-        compare_temperatures()
-
-    elif choice == "4":
-        show_prompt_improvements()
-
-    elif choice == "5":
-        demonstrate_final_prompt()
-
-    else:
-        print("\nInvalid choice. Please select 0-5.\n")
-            guardrails
+        final_prompt = rewrite_prompt(
+            role,
+            task,
+            context,
+            constraints,
+            output_format
         )
 
-    elif choice == "4":
-        show_prompt_improvements()
+        final_prompt += "\n\n" + MARKDOWN_FORMAT
 
+        st.subheader("Final Prompt")
 
-    else:
-        print("\nInvalid choice. Please select 0, 1, 2, 3, or 4.")
-        continue
+        st.code(
+            final_prompt,
+            language="text"
+        )
 
-    print("\nModel Response")
-    print("==============================")
-    print(response)
-    print()
+        st.subheader("Generated Application")
+
+        with st.spinner("Generating application..."):
+
+            response = safe_ask_llm(
+                final_prompt,
+                temperature=0.2
+            )
+
+        if response:
+            st.markdown(response)

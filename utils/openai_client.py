@@ -1,25 +1,65 @@
-# utils/openai_client.py
+import os
 
 from openai import OpenAI
-from config import Settings
+from dotenv import load_dotenv
 
-client = OpenAI(api_key=Settings.OPENAI_API_KEY)
+load_dotenv()
 
 
-def ask_llm(prompt, system_prompt="", temperature=0.2):
-    response = client.chat.completions.create(
-        model=Settings.OPENAI_MODEL,
-        messages=[
+def get_client():
+    api_key = os.getenv("OPENAI_API_KEY")
+
+    if not api_key:
+        raise RuntimeError(
+            "OPENAI_API_KEY is not configured. "
+            "Please add it to your .env file."
+        )
+
+    return OpenAI(api_key=api_key)
+
+
+def ask_llm(
+    prompt,
+    model="gpt-4.1-mini",
+    system_prompt=None,
+    temperature=0.7
+):
+    """
+    Send a prompt to the OpenAI model.
+
+    Parameters:
+        prompt: User prompt.
+        model: OpenAI model name.
+        system_prompt: Optional system-level instructions.
+        temperature: Sampling temperature.
+
+    Returns:
+        Model response as a string.
+    """
+
+    client = get_client()
+
+    messages = []
+
+    if system_prompt:
+        messages.append(
             {
                 "role": "system",
                 "content": system_prompt
-            },
-            {
-                "role": "user",
-                "content": prompt
             }
-        ],
-        temperature=temperature
+        )
+
+    messages.append(
+        {
+            "role": "user",
+            "content": prompt
+        }
+    )
+
+    response = client.chat.completions.create(
+        model=model,
+        messages=messages,
+        temperature=temperature,
     )
 
     return response.choices[0].message.content
